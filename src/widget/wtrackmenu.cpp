@@ -9,10 +9,13 @@
 #include <QVBoxLayout>
 
 #ifdef __STEM__
+#include <QFileDialog>
 #include <QProgressDialog>
 #include <QStandardPaths>
 
 #include "library/stemgenerator.h"
+#include "library/stemlinks.h"
+#include "track/steminfoimporter.h"
 #endif
 
 #include "analyzer/analyzerscheduledtrack.h"
@@ -66,10 +69,11 @@ constexpr WTrackMenu::Features WTrackMenu::kDeckTrackMenuFeatures;
 
 namespace {
 #ifdef __STEM__
-void generateStems(TrackCollectionManager* manager,
+void generateStems(Library* library,
         const QList<TrackRef>& tracks,
         mixxx::StemGenerator::Quality quality,
         bool cuda) {
+    auto* manager = library->trackCollectionManager();
     using mixxx::StemGenerator;
     const auto title = WTrackMenu::tr("Generate Stems");
     if (manager->findChild<StemGenerator*>()) {
@@ -92,9 +96,11 @@ void generateStems(TrackCollectionManager* manager,
         return;
     }
 
-    auto* job = new StemGenerator(manager, program, [manager](const QString& path) {
-        return bool(manager->getOrAddTrack(TrackRef::fromFilePath(path)));
-    });
+    auto* job = new StemGenerator(manager, program,
+            [manager](const QString& source, const QString& path) {
+                return mixxx::StemLinks::importGenerated(manager, source, path);
+            });
+    QObject::connect(job, &StemGenerator::finished, library, &Library::slotRefreshLibraryModels);
     auto* dialog = new QProgressDialog(QString(), WTrackMenu::tr("Cancel"), 0, files.size());
     dialog->setWindowTitle(title);
     dialog->setAutoClose(false);
@@ -841,7 +847,7 @@ void WTrackMenu::setupActions() {
             });
             const auto addQuality = [this, stems, cuda](const QString& label, Quality quality) {
                 stems->addAction(label, this, [this, cuda, quality] {
-                    generateStems(m_pLibrary->trackCollectionManager(),
+                    generateStems(m_pLibrary,
                             getTrackRefs(), quality, cuda->isChecked());
                 });
             };
@@ -850,6 +856,59 @@ void WTrackMenu::setupActions() {
             addQuality(tr("Best Quality"), Quality::Best);
             stems->addSeparator();
             stems->addAction(cuda);
+            auto* versions = addMenu(tr("Stem Versions"));
+            connect(versions, &QMenu::aboutToShow, this, [this, versions] {
+                versions->clear();
+                auto* prefer = versions->addAction(tr("Prefer linked stems when loading"));
+                prefer->setCheckable(true);
+                const ConfigKey key("[Stems]", "PreferLinked");
+                prefer->setChecked(m_pConfig->getValue<bool>(key, false));
+                connect(prefer, &QAction::triggered, this, [this, key](bool enabled) {
+                    m_pConfig->setValue(key, enabled);
+                });
+                if (getTrackCount() != 1) {
+                    return;
+                }
+                auto original = getFirstTrackPointer();
+                if (!original || !original->getId().isValid() || original->hasStem() ||
+                        mixxx::StemInfoImporter::hasStemFileExtension(original->getLocation())) {
+                    return;
+                }
+                auto* manager = m_pLibrary->trackCollectionManager();
+                const mixxx::StemLinks links(manager->internalCollection()->database());
+                const auto id = links.lookup(original->getId());
+                versions->addSeparator();
+                versions->addAction(tr("Link Stem File…"), this, [this, original, manager, links] {
+                    const auto path = QFileDialog::getOpenFileName(this,
+                            tr("Link Stem File…"), QFileInfo(original->getLocation()).absolutePath(),
+                            tr("Stem files (*.stem.mp4 *.stem.m4a)"));
+                    if (path.isEmpty()) {
+                        return;
+                    }
+                    if (mixxx::StemInfoImporter::importStemInfos(path).size() != 4) {
+                        QMessageBox::warning(this, tr("Stem Versions"), tr("Invalid stem file."));
+                        return;
+                    }
+                    const auto stem = manager->getOrAddTrack(TrackRef::fromFilePath(path));
+                    if (!stem || !links.link(original->getId(), stem->getId())) {
+                        QMessageBox::warning(this, tr("Stem Versions"), tr("Cannot link this file."));
+                    }
+                    m_pLibrary->slotRefreshLibraryModels();
+                });
+                if (!id.isValid()) {
+                    return;
+                }
+                const auto linked = manager->getTrackById(id);
+                if (linked) {
+                    versions->addAction(QFileInfo(linked->getLocation()).fileName())->setEnabled(false);
+                }
+                versions->addAction(tr("Unlink Stem File"), this, [this, original, links] {
+                    if (!links.unlink(original->getId())) {
+                        QMessageBox::warning(this, tr("Stem Versions"), tr("Cannot remove link."));
+                    }
+                    m_pLibrary->slotRefreshLibraryModels();
+                });
+            });
         }
 #endif
     }
@@ -1112,6 +1171,17 @@ void WTrackMenu::updateMenus() {
         m_pDeckMenu->clear();
         m_pDeckMenu->setEnabled(singleTrackSelected);
         if (singleTrackSelected && iNumDecks > 0) {
+#ifdef __STEM__
+            TrackPointer linked;
+            if (m_pLibrary && pTrack->getId().isValid()) {
+                auto* manager = m_pLibrary->trackCollectionManager();
+                const auto id = mixxx::StemLinks(manager->internalCollection()->database())
+                                        .lookup(pTrack->getId());
+                if (id.isValid()) {
+                    linked = manager->getTrackById(id);
+                }
+            }
+#endif
             for (int i = 1; i <= iNumDecks; ++i) {
                 // PlayerManager::groupForDeck is 0-indexed.
                 QString deckGroup = PlayerManager::groupForDeck(i - 1);
@@ -1137,6 +1207,23 @@ void WTrackMenu::updateMenus() {
                 bool deckEnabled =
                         (!deckPlaying || allowLoadTrackIntoPlayingDeck) &&
                         singleTrackSelected;
+#ifdef __STEM__
+                if (linked) {
+                    auto* versions = m_pDeckMenu->addMenu(tr("Deck %1").arg(i));
+                    versions->setEnabled(deckEnabled);
+                    const auto addVersion = [this, versions, deckGroup](
+                                                    const QString& label, TrackPointer track) {
+                        auto* action = versions->addAction(label, this, [this, deckGroup, track] {
+                            emit m_pLibrary->loadTrackToPlayer(
+                                    track, deckGroup, mixxx::StemChannelSelection(), false);
+                        });
+                        action->setEnabled(QFileInfo(track->getLocation()).isReadable());
+                    };
+                    addVersion(tr("Original"), pTrack);
+                    addVersion(tr("With Stems"), linked);
+                    continue;
+                }
+#endif
                 generateTrackLoadMenu(deckGroup,
                         tr("Deck %1").arg(i),
                         pTrack,

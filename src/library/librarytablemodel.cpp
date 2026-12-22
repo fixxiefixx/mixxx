@@ -1,5 +1,9 @@
 #include "library/librarytablemodel.h"
 
+#ifdef __STEM__
+#include "library/stemlinks.h"
+#endif
+
 #include "library/dao/trackschema.h"
 #include "library/queryutil.h"
 #include "library/trackcollection.h"
@@ -28,14 +32,23 @@ void LibraryTableModel::setTableModel() {
             // the same value as the cover digest.
             << LIBRARYTABLE_COVERART_DIGEST + " AS " + LIBRARYTABLE_COVERART;
 
+    QString filter = "WHERE (mixxx_deleted=0 AND fs_deleted=0)";
+#ifdef __STEM__
+    const bool withLinks = mixxx::StemLinks(m_database).initialize();
+    if (withLinks) {
+        columns << "CASE WHEN lower(library.filetype) IN ('stem.mp4','stem.m4a') THEN 2 "
+                   "WHEN EXISTS(SELECT 1 FROM active_stem_links WHERE original_id=library.id) "
+                   "THEN 1 ELSE 0 END AS stem_status";
+        filter += " AND NOT EXISTS(SELECT 1 FROM active_stem_links WHERE stem_id=library.id)";
+    }
+#endif
     QSqlQuery query(m_database);
     query.prepare(
             "CREATE TEMPORARY VIEW IF NOT EXISTS " + tableName +
             " AS SELECT " + columns.join(",") +
             " FROM library "
             "INNER JOIN track_locations "
-            "ON library.location=track_locations.id "
-            "WHERE (mixxx_deleted=0 AND fs_deleted=0)");
+            "ON library.location=track_locations.id " + filter);
     if (!query.exec()) {
         LOG_FAILED_QUERY(query);
     }
@@ -44,6 +57,11 @@ void LibraryTableModel::setTableModel() {
     tableColumns << LIBRARYTABLE_ID;
     tableColumns << LIBRARYTABLE_PREVIEW;
     tableColumns << LIBRARYTABLE_COVERART;
+#ifdef __STEM__
+    if (withLinks) {
+        tableColumns << "stem_status";
+    }
+#endif
     setTable(tableName,
             LIBRARYTABLE_ID,
             std::move(tableColumns),

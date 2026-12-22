@@ -2925,6 +2925,7 @@ if(STEM)
     mixxx-lib
     PRIVATE
       src/library/stemgenerator.cpp
+      src/library/stemlinks.cpp
       src/sources/soundsourcestem.cpp
       src/track/steminfoimporter.cpp
       src/track/steminfo.cpp

@@ -104,7 +104,7 @@ void StemGenerator::processFinished(int exitCode, QProcess::ExitStatus status) {
         complete(result.errorString());
         return;
     }
-    complete(m_import(m_target) ? QString() : tr("Saved but could not import %1.").arg(m_target));
+    complete(m_import(m_files.at(m_index), m_target) ? QString() : tr("Saved but could not import %1.").arg(m_target));
 }
 
 void StemGenerator::complete(const QString& error) {

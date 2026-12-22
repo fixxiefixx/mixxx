@@ -1,5 +1,10 @@
 #include "library/library.h"
 
+#ifdef __STEM__
+#include "library/stemlinks.h"
+#include "track/track.h"
+#endif
+
 #include <QApplication>
 #include <QDir>
 #include <QMessageBox>
@@ -79,11 +84,13 @@ Library::Library(
     m_pKeyNotation.reset(
             new ControlObject(mixxx::library::prefs::kKeyNotationConfigKey));
 
-    connect(m_pTrackCollectionManager,
-            &TrackCollectionManager::libraryScanFinished,
-            this,
-            &Library::slotRefreshLibraryModels);
-
+    connect(m_pTrackCollectionManager, &TrackCollectionManager::libraryScanFinished,
+            this, [this] {
+#ifdef __STEM__
+                mixxx::StemLinks(m_pTrackCollectionManager->internalCollection()->database()).discover();
+#endif
+                slotRefreshLibraryModels();
+            });
     // TODO(rryan) -- turn this construction / adding of features into a static
     // method or something -- CreateDefaultLibrary
     m_pMixxxLibraryFeature = new MixxxLibraryFeature(
@@ -564,7 +571,29 @@ void Library::slotSwitchToView(const QString& view) {
     emit switchToView(view);
 }
 
+#ifdef __STEM__
+namespace {
+TrackPointer preferredTrack(TrackCollectionManager* manager,
+        const UserSettingsPointer& config, TrackPointer track) {
+    if (track && track->getId().isValid() &&
+            config->getValue<bool>(ConfigKey("[Stems]", "PreferLinked"), false)) {
+        const auto id = mixxx::StemLinks(manager->internalCollection()->database()).lookup(track->getId());
+        if (id.isValid()) {
+            auto linked = manager->getTrackById(id);
+            if (linked && QFileInfo(linked->getLocation()).isReadable()) {
+                return linked;
+            }
+        }
+    }
+    return track;
+}
+} // namespace
+#endif
+
 void Library::slotLoadTrack(TrackPointer pTrack) {
+#ifdef __STEM__
+    pTrack = preferredTrack(m_pTrackCollectionManager, m_pConfig, std::move(pTrack));
+#endif
     emit loadTrack(pTrack);
 }
 
@@ -585,6 +614,9 @@ void Library::slotLoadTrackToPlayer(TrackPointer pTrack,
         const QString& group,
         mixxx::StemChannelSelection stemMask,
         bool play) {
+    if (PlayerManager::isDeckGroup(group) && !stemMask) {
+        pTrack = preferredTrack(m_pTrackCollectionManager, m_pConfig, std::move(pTrack));
+    }
     emit loadTrackToPlayer(pTrack, group, stemMask, play);
 }
 #else

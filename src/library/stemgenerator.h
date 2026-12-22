@@ -14,7 +14,7 @@ class StemGenerator final : public QObject {
     enum class Quality { Fast,
         High,
         Best };
-    using Import = std::function<bool(const QString&)>;
+    using Import = std::function<bool(const QString&, const QString&)>;
 
     static QString findProgram(bool cuda);
     StemGenerator(QObject* parent, QString program, Import importTrack);

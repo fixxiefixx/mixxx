@@ -332,6 +332,18 @@
 <context>
     <name>BaseTrackTableModel</name>
     <message>
+        <source>Stems</source>
+        <translation>Stems</translation>
+    </message>
+    <message>
+        <source>Stem file</source>
+        <translation>Stem-Datei</translation>
+    </message>
+    <message>
+        <source>Linked</source>
+        <translation>Verknüpft</translation>
+    </message>
+    <message>
         <location filename="../../src/library/columncache.cpp" line="50"/>
         <source>Album</source>
         <translation>Album</translation>
@@ -16391,6 +16403,46 @@ Dies kann nicht rückgängig gemacht werden!</translation>
 </context>
 <context>
     <name>WTrackMenu</name>
+    <message>
+        <source>Stem Versions</source>
+        <translation>Stem-Versionen</translation>
+    </message>
+    <message>
+        <source>Prefer linked stems when loading</source>
+        <translation>Beim Laden verknüpfte Stems bevorzugen</translation>
+    </message>
+    <message>
+        <source>Link Stem File…</source>
+        <translation>Stem-Datei zuordnen …</translation>
+    </message>
+    <message>
+        <source>Stem files (*.stem.mp4 *.stem.m4a)</source>
+        <translation>Stem-Dateien (*.stem.mp4 *.stem.m4a)</translation>
+    </message>
+    <message>
+        <source>Invalid stem file.</source>
+        <translation>Ungültige Stem-Datei.</translation>
+    </message>
+    <message>
+        <source>Cannot link this file.</source>
+        <translation>Diese Datei kann nicht zugeordnet werden.</translation>
+    </message>
+    <message>
+        <source>Unlink Stem File</source>
+        <translation>Zuordnung aufheben</translation>
+    </message>
+    <message>
+        <source>Cannot remove link.</source>
+        <translation>Die Zuordnung konnte nicht aufgehoben werden.</translation>
+    </message>
+    <message>
+        <source>Original</source>
+        <translation>Original</translation>
+    </message>
+    <message>
+        <source>With Stems</source>
+        <translation>Mit Stems</translation>
+    </message>
     <message>
         <source>Generate Stems</source>
         <translation>Stems erstellen</translation>

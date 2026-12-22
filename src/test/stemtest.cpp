@@ -1,13 +1,18 @@
 #include <gtest/gtest.h>
 
-#include <QtDebug>
 #include <QEventLoop>
 #include <QTimer>
-#include "library/stemgenerator.h"
+#include <QtDebug>
 #include <tuple>
 
+#include "database/schemamanager.h"
+#include "library/basetrackcache.h"
+#include "library/librarytablemodel.h"
+#include "library/stemgenerator.h"
+#include "library/stemlinks.h"
 #include "sources/soundsourceffmpeg.h"
 #include "sources/soundsourceproxy.cpp"
+#include "test/librarytest.h"
 #include "test/mixxxtest.h"
 #include "track/track.h"
 #include "util/samplebuffer.h"
@@ -261,7 +266,7 @@ cp "$2" "$3/result.stem.mp4"
     script.close();
     ASSERT_TRUE(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
     QStringList imported;
-    StemGenerator generator(nullptr, script.fileName(), [&](const QString& file) {
+    StemGenerator generator(nullptr, script.fileName(), [&](const QString&, const QString& file) {
         imported.append(file);
         return true;
     });
@@ -296,7 +301,7 @@ TEST_F(MixxxTest, StemGenerationCuda) {
     const QString source = directory.filePath("Trance Test.wav");
     ASSERT_TRUE(QFile::copy(getTestDir().filePath("stems/stem02/trance_mainmix.wav"), source));
     QString output;
-    StemGenerator generator(nullptr, program, [&](const QString& file) {
+    StemGenerator generator(nullptr, program, [&](const QString&, const QString& file) {
         output = file;
         return true;
     });
@@ -321,4 +326,87 @@ TEST_F(MixxxTest, StemGenerationCuda) {
     auto decoded = stem.readSampleFrames(WritableSampleFrames(
             IndexRange::forward(44100, 4096), SampleBuffer::WritableSlice(buffer)));
     EXPECT_EQ(decoded.readableLength(), buffer.size());
+}
+
+TEST_F(LibraryTest, StemLinksCompatibility) {
+    auto db = internalCollection()->database();
+    const StemLinks links(db);
+    ASSERT_TRUE(links.initialize());
+    QSqlQuery query(db);
+    ASSERT_TRUE(query.exec("INSERT INTO track_locations(id,location,directory,filename,fs_deleted) VALUES "
+                           "(101,'/test/Song.v2.wav','/test/','Song.v2.wav',0),"
+                           "(102,'/test/Song.v2.stem.mp4','/test/','Song.v2.stem.mp4',0),"
+                           "(103,'/test/Song.v2.mp3','/test/','Song.v2.mp3',0)"));
+    ASSERT_TRUE(query.exec("INSERT INTO library(id,location,duration,filetype,mixxx_deleted) VALUES "
+                           "(101,101,12.8,'wav',0),(102,102,12.8,'stem.mp4',0),(103,103,12.8,'mp3',0)"));
+    const TrackId original(QVariant(101));
+    const TrackId stem(QVariant(102));
+    ASSERT_TRUE(links.discover());
+    EXPECT_FALSE(links.lookup(original).isValid());
+    ASSERT_TRUE(query.exec("UPDATE library SET duration=50 WHERE id=103"));
+    ASSERT_TRUE(links.discover());
+    EXPECT_EQ(stem, links.lookup(original));
+    EXPECT_FALSE(links.link(TrackId(QVariant(103)), stem));
+    EXPECT_FALSE(links.link(original, original));
+    EXPECT_TRUE(links.unlink(original));
+    ASSERT_TRUE(links.discover());
+    EXPECT_FALSE(links.lookup(original).isValid());
+    ASSERT_TRUE(links.link(original, stem));
+    ASSERT_TRUE(query.exec("UPDATE track_locations SET fs_deleted=1 WHERE id=102"));
+    EXPECT_FALSE(links.lookup(original).isValid());
+    ASSERT_TRUE(query.exec("UPDATE track_locations SET fs_deleted=0 WHERE id=102"));
+    EXPECT_EQ(stem, links.lookup(original));
+    EXPECT_EQ(39, SchemaManager(db).readCurrentVersion());
+    EXPECT_TRUE(MixxxDb::initDatabaseSchema(db, 39));
+    ASSERT_TRUE(query.exec("SELECT count(*) FROM library"));
+    ASSERT_TRUE(query.next());
+    EXPECT_EQ(3, query.value(0).toInt());
+    auto cache = QSharedPointer<BaseTrackCache>::create(internalCollection(),
+            QString("library"), QString("id"), QStringList{"id", "artist", "title"},
+            QStringList{"artist"}, true);
+    internalCollection()->connectTrackSource(cache);
+    cache->buildIndex();
+    {
+        LibraryTableModel model(nullptr, trackCollectionManager(), "StemLinkTest");
+        model.select();
+        EXPECT_EQ(2, model.rowCount());
+        const int column = model.fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_STEMS);
+        EXPECT_GE(column, 0);
+        EXPECT_FALSE(model.isColumnHiddenByDefault(column));
+        int linkedRows = 0;
+        for (int i = 0; i < model.rowCount(); ++i) {
+            if (!model.index(i, column).data().toString().isEmpty()) {
+                ++linkedRows;
+            }
+        }
+        EXPECT_EQ(1, linkedRows);
+        EXPECT_TRUE(links.unlink(original));
+        model.select();
+        EXPECT_EQ(3, model.rowCount());
+    }
+    internalCollection()->disconnectTrackSource();
+    ASSERT_TRUE(links.link(original, stem));
+    ASSERT_TRUE(query.exec("DELETE FROM library WHERE id=102"));
+    ASSERT_TRUE(query.exec("SELECT count(*) FROM track_stems"));
+    ASSERT_TRUE(query.next());
+    EXPECT_EQ(0, query.value(0).toInt());
+}
+
+TEST_F(LibraryTest, StemLinksGeneratedImport) {
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString source = directory.filePath("Trance Test.wav");
+    const QString output = directory.filePath("Trance Test.stem.mp4");
+    ASSERT_TRUE(QFile::copy(getTestDir().filePath("stems/stem02/trance_mainmix.wav"), source));
+    ASSERT_TRUE(QFile::copy(getTestDir().filePath("stems/stem02/trance_ALAC_24bit.stem.mp4"), output));
+    ASSERT_TRUE(StemLinks::importGenerated(trackCollectionManager(), source, output));
+    const auto original = getOrAddTrackByLocation(source);
+    const auto stem = getOrAddTrackByLocation(output);
+    ASSERT_TRUE(original);
+    ASSERT_TRUE(stem);
+    const StemLinks links(internalCollection()->database());
+    EXPECT_EQ(stem->getId(), links.lookup(original->getId()));
+    EXPECT_TRUE(links.unlink(original->getId()));
+    EXPECT_TRUE(QFileInfo::exists(output));
+    EXPECT_TRUE(QFileInfo::exists(source));
 }

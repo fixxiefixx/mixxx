@@ -1,5 +1,9 @@
 #include "library/trackcollection.h"
 
+#ifdef __STEM__
+#include "library/stemlinks.h"
+#endif
+
 #include "library/basetrackcache.h"
 #include "library/trackset/crate/crate.h"
 #include "moc_trackcollection.cpp"
@@ -72,6 +76,12 @@ void TrackCollection::connectDatabase(const QSqlDatabase& database) {
     kLogger.info() << "Connecting database";
     DEBUG_ASSERT(database.isOpen());
     m_database = database;
+#ifdef __STEM__
+    const mixxx::StemLinks links(database);
+    if (links.initialize()) {
+        links.discover();
+    }
+#endif
     m_trackDao.initialize(database);
     m_playlistDao.initialize(database);
     m_cueDao.initialize(database);
