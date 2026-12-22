@@ -34,11 +34,8 @@ void LibraryTableModel::setTableModel() {
 
     QString filter = "WHERE (mixxx_deleted=0 AND fs_deleted=0)";
 #ifdef __STEM__
-    const bool withLinks = mixxx::StemLinks(m_database).initialize();
+    const bool withLinks = mixxx::StemLinks(m_database).appendStatusColumn(columns);
     if (withLinks) {
-        columns << "CASE WHEN lower(library.filetype) IN ('stem.mp4','stem.m4a') THEN 2 "
-                   "WHEN EXISTS(SELECT 1 FROM active_stem_links WHERE original_id=library.id) "
-                   "THEN 1 ELSE 0 END AS stem_status";
         filter += " AND NOT EXISTS(SELECT 1 FROM active_stem_links WHERE stem_id=library.id)";
     }
 #endif

@@ -8,7 +8,10 @@
 #include "database/schemamanager.h"
 #include "library/basetrackcache.h"
 #include "library/librarytablemodel.h"
+#include "library/playlisttablemodel.h"
 #include "library/stemgenerator.h"
+#include "library/trackset/crate/crate.h"
+#include "library/trackset/crate/cratetablemodel.h"
 #include "library/stemlinks.h"
 #include "sources/soundsourceffmpeg.h"
 #include "sources/soundsourceproxy.cpp"
@@ -380,7 +383,45 @@ TEST_F(LibraryTest, StemLinksCompatibility) {
             }
         }
         EXPECT_EQ(1, linkedRows);
+
+        auto& dao = internalCollection()->getPlaylistDAO();
+        const int playlistId = dao.createPlaylist("Stem versions");
+        EXPECT_TRUE(dao.appendTracksToPlaylist({original, stem, original}, playlistId));
+        PlaylistTableModel playlist(nullptr, trackCollectionManager(), "StemPlaylistTest");
+        playlist.selectPlaylist(playlistId);
+        Crate crate;
+        crate.setName("Stem versions");
+        CrateId crateId;
+        EXPECT_TRUE(internalCollection()->insertCrate(crate, &crateId));
+        EXPECT_TRUE(internalCollection()->addCrateTracks(crateId, {original, stem}));
+        CrateTableModel crateModel(nullptr, trackCollectionManager());
+        crateModel.selectCrate(crateId);
+
+        const auto checkStatus = [&](TrackSetTableModel& list, bool linked) {
+            list.select();
+            const int status = list.fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_STEMS);
+            ASSERT_GE(status, 0);
+            EXPECT_FALSE(list.isColumnInternal(status));
+            EXPECT_FALSE(list.isColumnHiddenByDefault(status));
+            for (int row = 0; row < list.rowCount(); ++row) {
+                const auto index = list.index(row, status);
+                const bool isStem = list.getTrackId(index) == stem;
+                EXPECT_EQ(index.data().toString(), isStem ? QString("Stem file")
+                                                         : linked ? QString("Linked") : QString());
+            }
+        };
+        checkStatus(playlist, true);
+        checkStatus(crateModel, true);
+        EXPECT_EQ(3, playlist.rowCount());
+        EXPECT_EQ(2, crateModel.rowCount());
         EXPECT_TRUE(links.unlink(original));
+        checkStatus(playlist, false);
+        checkStatus(crateModel, false);
+        EXPECT_EQ(3, playlist.rowCount());
+        EXPECT_EQ(2, crateModel.rowCount());
+        EXPECT_EQ(original, playlist.getTrackId(playlist.index(0, 0)));
+        EXPECT_EQ(stem, playlist.getTrackId(playlist.index(1, 0)));
+        EXPECT_EQ(original, playlist.getTrackId(playlist.index(2, 0)));
         model.select();
         EXPECT_EQ(3, model.rowCount());
     }

@@ -16,6 +16,7 @@ class StemLinks {
             const QString& source, const QString& output);
     bool initialize() const;
     bool discover() const;
+    bool appendStatusColumn(QStringList& columns) const;
     bool link(TrackId original, TrackId stem) const;
     bool unlink(TrackId original) const;
     TrackId lookup(TrackId original) const;

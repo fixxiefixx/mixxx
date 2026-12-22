@@ -3,6 +3,9 @@
 #include <QtDebug>
 
 #include "library/dao/trackschema.h"
+#ifdef __STEM__
+#include "library/stemlinks.h"
+#endif
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
 #include "library/trackset/crate/crate.h"
@@ -50,6 +53,9 @@ void CrateTableModel::selectCrate(CrateId crateId) {
             // For sorting the cover art column we give LIBRARYTABLE_COVERART
             // the same value as the cover digest.
             << LIBRARYTABLE_COVERART_DIGEST + " AS " + LIBRARYTABLE_COVERART;
+#ifdef __STEM__
+    const bool withLinks = mixxx::StemLinks(m_database).appendStatusColumn(columns);
+#endif
     // We hide files that have been explicitly deleted in the library
     // (mixxx_deleted = 0) from the view.
     // They are kept in the database, because we treat crate membership as a
@@ -71,6 +77,11 @@ void CrateTableModel::selectCrate(CrateId crateId) {
     columns[0] = LIBRARYTABLE_ID;
     columns[1] = LIBRARYTABLE_PREVIEW;
     columns[2] = LIBRARYTABLE_COVERART;
+#ifdef __STEM__
+    if (withLinks) {
+        columns.last() = "stem_status";
+    }
+#endif
     setTable(tableName,
             LIBRARYTABLE_ID,
             columns,

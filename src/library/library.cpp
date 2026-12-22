@@ -2,6 +2,7 @@
 
 #ifdef __STEM__
 #include "library/stemlinks.h"
+#include "library/trackset/tracksettablemodel.h"
 #include "track/track.h"
 #endif
 
@@ -629,6 +630,14 @@ void Library::slotLoadTrackToPlayer(
 void Library::slotRefreshLibraryModels() {
     m_pMixxxLibraryFeature->refreshLibraryModels();
     m_pAnalysisFeature->refreshLibraryModels();
+#ifdef __STEM__
+    // Playlist and crate row values are cached until the next select().
+    if (auto* view = m_pLibraryWidget ? m_pLibraryWidget->getCurrentTrackTableView() : nullptr) {
+        if (auto* model = qobject_cast<TrackSetTableModel*>(view->model())) {
+            model->select();
+        }
+    }
+#endif
 }
 
 void Library::slotCreatePlaylist() {

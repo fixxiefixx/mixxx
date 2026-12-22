@@ -42,6 +42,19 @@ bool StemLinks::initialize() const {
     return true;
 }
 
+bool StemLinks::appendStatusColumn(QStringList& columns) const {
+    // The temporary view belongs to the collection's database connection.
+    // Keep track lists usable if extension initialization failed.
+    QSqlQuery query(m_db);
+    if (!query.exec("SELECT 1 FROM active_stem_links LIMIT 0")) {
+        return false;
+    }
+    columns << "CASE WHEN lower(library.filetype) IN ('stem.mp4','stem.m4a') THEN 2 "
+               "WHEN EXISTS(SELECT 1 FROM active_stem_links WHERE original_id=library.id) "
+               "THEN 1 ELSE 0 END AS stem_status";
+    return true;
+}
+
 bool StemLinks::link(TrackId original, TrackId stem) const {
     if (!original.isValid() || !stem.isValid() || original == stem) {
         return false;

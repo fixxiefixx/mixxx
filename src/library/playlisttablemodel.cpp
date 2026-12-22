@@ -3,6 +3,9 @@
 #include "library/dao/playlistdao.h"
 #include "library/dao/trackschema.h"
 #include "library/queryutil.h"
+#ifdef __STEM__
+#include "library/stemlinks.h"
+#endif
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
 #include "moc_playlisttablemodel.cpp"
@@ -171,6 +174,9 @@ void PlaylistTableModel::selectPlaylist(int playlistId) {
             // For sorting the cover art column we give LIBRARYTABLE_COVERART
             // the same value as the cover digest.
             << LIBRARYTABLE_COVERART_DIGEST + " AS " + LIBRARYTABLE_COVERART;
+#ifdef __STEM__
+    const bool withLinks = mixxx::StemLinks(m_database).appendStatusColumn(columns);
+#endif
 
     QString queryString = QString(
             "CREATE TEMPORARY VIEW IF NOT EXISTS %1 AS "
@@ -190,6 +196,11 @@ void PlaylistTableModel::selectPlaylist(int playlistId) {
     // columns[2] = PLAYLISTTRACKSTABLE_DATETIMEADDED from above
     columns[3] = LIBRARYTABLE_PREVIEW;
     columns[4] = LIBRARYTABLE_COVERART;
+#ifdef __STEM__
+    if (withLinks) {
+        columns.last() = "stem_status";
+    }
+#endif
     setTable(playlistTableName,
             LIBRARYTABLE_ID,
             columns,
