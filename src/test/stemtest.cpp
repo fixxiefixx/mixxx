@@ -284,3 +284,41 @@ cp "$2" "$3/result.stem.mp4"
     EXPECT_EQ(QFileInfo(source).size(), QFileInfo(target).size());
 }
 #endif
+
+TEST_F(MixxxTest, StemGenerationCuda) {
+    if (!qEnvironmentVariableIsSet("MIXXX_TEST_STEMGEN_CUDA")) {
+        GTEST_SKIP() << "Requires stemgen, CUDA and the htdemucs model";
+    }
+    const auto program = StemGenerator::findProgram(true);
+    ASSERT_FALSE(program.isEmpty());
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString source = directory.filePath("Trance Test.wav");
+    ASSERT_TRUE(QFile::copy(getTestDir().filePath("stems/stem02/trance_mainmix.wav"), source));
+    QString output;
+    StemGenerator generator(nullptr, program, [&](const QString& file) {
+        output = file;
+        return true;
+    });
+    QEventLoop loop;
+    int count = -1;
+    QObject::connect(&generator, &StemGenerator::finished, &loop,
+            [&](int n, const QStringList& errors) {
+                EXPECT_TRUE(errors.isEmpty()) << errors.join("\n").toStdString();
+                count = n;
+                loop.quit();
+            });
+    QTimer::singleShot(180000, &loop, &QEventLoop::quit);
+    generator.start({source}, StemGenerator::Quality::Fast, true);
+    loop.exec();
+    ASSERT_EQ(1, count);
+    SoundSourceSTEM stem(QUrl::fromLocalFile(output));
+    AudioSource::OpenParams config;
+    config.setChannelCount(audio::ChannelCount::stem());
+    ASSERT_EQ(stem.open(AudioSource::OpenMode::Strict, config),
+            AudioSource::OpenResult::Succeeded);
+    SampleBuffer buffer(4096 * 8);
+    auto decoded = stem.readSampleFrames(WritableSampleFrames(
+            IndexRange::forward(44100, 4096), SampleBuffer::WritableSlice(buffer)));
+    EXPECT_EQ(decoded.readableLength(), buffer.size());
+}

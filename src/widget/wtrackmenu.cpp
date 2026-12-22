@@ -77,7 +77,7 @@ void generateStems(TrackCollectionManager* manager,
                 WTrackMenu::tr("Stem generation is already running."));
         return;
     }
-    const auto program = QStandardPaths::findExecutable("stemgen");
+    const auto program = StemGenerator::findProgram(cuda);
     if (program.isEmpty()) {
         QMessageBox::warning(nullptr, title,
                 WTrackMenu::tr("Install stemgen from https://github.com/acolombier/stemgen "
@@ -832,7 +832,9 @@ void WTrackMenu::setupActions() {
             cuda->setCheckable(true);
             const ConfigKey cudaKey("[Stems]", "UseCuda");
             connect(stems, &QMenu::aboutToShow, this, [this, cuda, cudaKey] {
-                cuda->setChecked(m_pConfig->getValue<bool>(cudaKey, false));
+                const bool hasGpuLauncher =
+                        !QStandardPaths::findExecutable("stemgen-gpu").isEmpty();
+                cuda->setChecked(m_pConfig->getValue<bool>(cudaKey, hasGpuLauncher));
             });
             connect(cuda, &QAction::triggered, this, [this, cudaKey](bool enabled) {
                 m_pConfig->setValue(cudaKey, enabled);

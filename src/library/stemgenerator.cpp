@@ -1,12 +1,24 @@
 #include "library/stemgenerator.h"
 
 #include <QDir>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include "moc_stemgenerator.cpp"
 #include "track/steminfoimporter.h"
 
 namespace mixxx {
+
+QString StemGenerator::findProgram(bool cuda) {
+    // Separate CPU and CUDA installations may expose a dedicated launcher.
+    if (cuda) {
+        const auto gpu = QStandardPaths::findExecutable("stemgen-gpu");
+        if (!gpu.isEmpty()) {
+            return gpu;
+        }
+    }
+    return QStandardPaths::findExecutable("stemgen");
+}
 
 StemGenerator::StemGenerator(QObject* parent, QString program, Import importTrack)
         : QObject(parent),
