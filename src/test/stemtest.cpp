@@ -13,6 +13,8 @@
 #include "library/trackset/crate/crate.h"
 #include "library/trackset/crate/cratetablemodel.h"
 #include "library/stemlinks.h"
+#include "library/tabledelegates/stemstatusdelegate.h"
+#include <QTableView>
 #include "sources/soundsourceffmpeg.h"
 #include "sources/soundsourceproxy.cpp"
 #include "test/librarytest.h"
@@ -397,6 +399,18 @@ TEST_F(LibraryTest, StemLinksCompatibility) {
         CrateTableModel crateModel(nullptr, trackCollectionManager());
         crateModel.selectCrate(crateId);
 
+        QTableView view;
+        StemStatusDelegate delegate(&view);
+        const auto renderStatus = [&](const QModelIndex& index) {
+            QImage image(60, 22, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QStyleOptionViewItem option;
+            option.rect = image.rect();
+            QPainter painter(&image);
+            delegate.paintItem(&painter, option, index);
+            painter.end();
+            return image;
+        };
         const auto checkStatus = [&](TrackSetTableModel& list, bool linked) {
             list.select();
             const int status = list.fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_STEMS);
@@ -414,8 +428,16 @@ TEST_F(LibraryTest, StemLinksCompatibility) {
         checkStatus(crateModel, true);
         EXPECT_EQ(3, playlist.rowCount());
         EXPECT_EQ(2, crateModel.rowCount());
+        const int statusColumn = playlist.fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_STEMS);
+        const auto chain = renderStatus(playlist.index(0, statusColumn));
+        const auto waveform = renderStatus(playlist.index(1, statusColumn));
+        EXPECT_NE(chain, waveform);
         EXPECT_TRUE(links.unlink(original));
         checkStatus(playlist, false);
+        const auto empty = renderStatus(playlist.index(0, statusColumn));
+        EXPECT_NE(chain, empty);
+        EXPECT_NE(waveform, empty);
+        EXPECT_EQ(waveform, renderStatus(playlist.index(1, statusColumn)));
         checkStatus(crateModel, false);
         EXPECT_EQ(3, playlist.rowCount());
         EXPECT_EQ(2, crateModel.rowCount());

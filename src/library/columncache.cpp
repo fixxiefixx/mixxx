@@ -185,7 +185,7 @@ constexpr ColumnProperties kColumnPropertiesByEnum[] = {
                 kDefaultColumnWidth * 80 / 50},
         DI(ColumnCache::COLUMN_REKORDBOX_ANALYZE_PATH){&REKORDBOX_ANALYZE_PATH, nullptr, 0},
         DI(ColumnCache::COLUMN_LIBRARYTABLE_STEMS){&kStemsColumn,
-                QT_TRANSLATE_NOOP("BaseTrackTableModel", "Stems"), 90}};
+                QT_TRANSLATE_NOOP("BaseTrackTableModel", "Stems"), 60}};
 static_assert(std::size(kColumnPropertiesByEnum) == ColumnCache::NUM_COLUMNS);
 
 #if defined(__clang__)
