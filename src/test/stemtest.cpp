@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <QtDebug>
+#include <QEventLoop>
+#include <QTimer>
+#include "library/stemgenerator.h"
 #include <tuple>
 
 #include "sources/soundsourceffmpeg.h"
@@ -240,3 +243,44 @@ INSTANTIATE_TEST_SUITE_P(
         });
 
 } // namespace
+
+#ifdef Q_OS_UNIX
+TEST_F(MixxxTest, StemGenerationBatch) {
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString source = directory.filePath("Artist - Song.v2.wav");
+    const QString target = directory.filePath("Artist - Song.v2.stem.mp4");
+    ASSERT_TRUE(QFile::copy(getTestDir().filePath("stems/stem01/sin_ALAC_24bit.stem.mp4"), source));
+    QFile script(directory.filePath("fake stemgen"));
+    ASSERT_TRUE(script.open(QIODevice::WriteOnly));
+    script.write(R"(#!/bin/sh
+[ "$1" = generate ] || exit 1
+[ "$4 $5 $6 $7 $8 $9" = "--model htdemucs_ft --shifts 5 --device cuda" ] || exit 2
+cp "$2" "$3/result.stem.mp4"
+)");
+    script.close();
+    ASSERT_TRUE(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+    QStringList imported;
+    StemGenerator generator(nullptr, script.fileName(), [&](const QString& file) {
+        imported.append(file);
+        return true;
+    });
+    QEventLoop loop;
+    int count = -1;
+    QStringList errors;
+    QObject::connect(&generator, &StemGenerator::finished, &loop,
+            [&](int n, const QStringList& messages) {
+                count = n;
+                errors = messages;
+                loop.quit();
+            });
+    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+    generator.start({directory.filePath("missing.wav"), source, source, target},
+            StemGenerator::Quality::Best, true);
+    loop.exec();
+    EXPECT_EQ(1, count);
+    EXPECT_EQ(2, errors.size());
+    EXPECT_EQ(QStringList{target}, imported);
+    EXPECT_EQ(QFileInfo(source).size(), QFileInfo(target).size());
+}
+#endif

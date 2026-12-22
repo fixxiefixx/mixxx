@@ -16363,7 +16363,70 @@ Dies kann nicht rückgängig gemacht werden!</translation>
     </message>
 </context>
 <context>
+    <name>mixxx::StemGenerator</name>
+    <message>
+        <source>Cannot read the source file.</source>
+        <translation>Quelldatei kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Already a stem file.</source>
+        <translation>Bereits eine Stem-Datei.</translation>
+    </message>
+    <message>
+        <source>File already exists: %1</source>
+        <translation>Datei existiert bereits: %1</translation>
+    </message>
+    <message>
+        <source>Stemgen failed (exit code %1). %2</source>
+        <translation>Stemgen ist fehlgeschlagen (Fehlercode %1). %2</translation>
+    </message>
+    <message>
+        <source>Stemgen did not produce a valid four-stem file.</source>
+        <translation>Stemgen hat keine gültige Datei mit vier Stems erzeugt.</translation>
+    </message>
+    <message>
+        <source>Saved but could not import %1.</source>
+        <translation>%1 wurde gespeichert, konnte aber nicht importiert werden.</translation>
+    </message>
+</context>
+<context>
     <name>WTrackMenu</name>
+    <message>
+        <source>Generate Stems</source>
+        <translation>Stems erstellen</translation>
+    </message>
+    <message>
+        <source>Stem generation is already running.</source>
+        <translation>Eine Stem-Erstellung läuft bereits.</translation>
+    </message>
+    <message>
+        <source>Install stemgen from https://github.com/acolombier/stemgen and make sure it is in your PATH.</source>
+        <translation>Installiere Stemgen von https://github.com/acolombier/stemgen und stelle sicher, dass es über PATH erreichbar ist.</translation>
+    </message>
+    <message>
+        <source>Track %1 of %2: %3</source>
+        <translation>Titel %1 von %2: %3</translation>
+    </message>
+    <message>
+        <source>Imported: %1. Skipped or failed: %2.</source>
+        <translation>Importiert: %1. Übersprungen oder fehlgeschlagen: %2.</translation>
+    </message>
+    <message>
+        <source>Use NVIDIA GPU (CUDA)</source>
+        <translation>NVIDIA-GPU verwenden (CUDA)</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Schnell</translation>
+    </message>
+    <message>
+        <source>High Quality</source>
+        <translation>Hohe Qualität</translation>
+    </message>
+    <message>
+        <source>Best Quality</source>
+        <translation>Beste Qualität</translation>
+    </message>
     <message>
         <location filename="../../src/widget/wtrackmenu.cpp" line="177"/>
         <source>Load to</source>

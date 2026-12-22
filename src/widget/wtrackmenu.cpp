@@ -8,6 +8,13 @@
 #include <QModelIndex>
 #include <QVBoxLayout>
 
+#ifdef __STEM__
+#include <QProgressDialog>
+#include <QStandardPaths>
+
+#include "library/stemgenerator.h"
+#endif
+
 #include "analyzer/analyzerscheduledtrack.h"
 #include "analyzer/analyzersilence.h"
 #include "analyzer/analyzertrack.h"
@@ -58,6 +65,70 @@
 constexpr WTrackMenu::Features WTrackMenu::kDeckTrackMenuFeatures;
 
 namespace {
+#ifdef __STEM__
+void generateStems(TrackCollectionManager* manager,
+        const QList<TrackRef>& tracks,
+        mixxx::StemGenerator::Quality quality,
+        bool cuda) {
+    using mixxx::StemGenerator;
+    const auto title = WTrackMenu::tr("Generate Stems");
+    if (manager->findChild<StemGenerator*>()) {
+        QMessageBox::information(nullptr, title,
+                WTrackMenu::tr("Stem generation is already running."));
+        return;
+    }
+    const auto program = QStandardPaths::findExecutable("stemgen");
+    if (program.isEmpty()) {
+        QMessageBox::warning(nullptr, title,
+                WTrackMenu::tr("Install stemgen from https://github.com/acolombier/stemgen "
+                               "and make sure it is in your PATH."));
+        return;
+    }
+    QStringList files;
+    for (const auto& track : tracks) {
+        files.append(track.getLocation());
+    }
+    if (files.isEmpty()) {
+        return;
+    }
+
+    auto* job = new StemGenerator(manager, program, [manager](const QString& path) {
+        return bool(manager->getOrAddTrack(TrackRef::fromFilePath(path)));
+    });
+    auto* dialog = new QProgressDialog(QString(), WTrackMenu::tr("Cancel"), 0, files.size());
+    dialog->setWindowTitle(title);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+    QObject::connect(job, &QObject::destroyed, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &QProgressDialog::canceled, job, &StemGenerator::cancel);
+    QObject::connect(job, &StemGenerator::progress, dialog,
+            [dialog](int index, const QString& file) {
+                dialog->setLabelText(WTrackMenu::tr("Track %1 of %2: %3")
+                                .arg(index + 1).arg(dialog->maximum()).arg(file));
+                dialog->setValue(index);
+            });
+    QObject::connect(job, &StemGenerator::finished, dialog,
+            [job, dialog, title](int count, const QStringList& errors) {
+                dialog->hide();
+                job->deleteLater();
+                auto* summary = new QMessageBox(errors.isEmpty() ? QMessageBox::Information
+                                                                 : QMessageBox::Warning,
+                        title,
+                        WTrackMenu::tr("Imported: %1. Skipped or failed: %2.")
+                                .arg(count).arg(errors.size()),
+                        QMessageBox::Ok);
+                summary->setAttribute(Qt::WA_DeleteOnClose);
+                summary->setTextFormat(Qt::PlainText);
+                if (!errors.isEmpty()) {
+                    summary->setDetailedText(errors.join("\n"));
+                }
+                summary->show();
+            });
+    dialog->show();
+    job->start(std::move(files), quality, cuda);
+}
+#endif
+
 const QString kAppGroup = QStringLiteral("[App]");
 
 constexpr char kCrateIdProp[] = "crateId";
@@ -753,6 +824,32 @@ void WTrackMenu::setupActions() {
         m_pAnalyzeMenu->addAction(m_pReanalyzeConstBpmAction);
         m_pAnalyzeMenu->addAction(m_pReanalyzeVarBpmAction);
         addMenu(m_pAnalyzeMenu);
+#ifdef __STEM__
+        if (m_pLibrary) {
+            using Quality = mixxx::StemGenerator::Quality;
+            auto* stems = addMenu(tr("Generate Stems"));
+            auto* cuda = new QAction(tr("Use NVIDIA GPU (CUDA)"), stems);
+            cuda->setCheckable(true);
+            const ConfigKey cudaKey("[Stems]", "UseCuda");
+            connect(stems, &QMenu::aboutToShow, this, [this, cuda, cudaKey] {
+                cuda->setChecked(m_pConfig->getValue<bool>(cudaKey, false));
+            });
+            connect(cuda, &QAction::triggered, this, [this, cudaKey](bool enabled) {
+                m_pConfig->setValue(cudaKey, enabled);
+            });
+            const auto addQuality = [this, stems, cuda](const QString& label, Quality quality) {
+                stems->addAction(label, this, [this, cuda, quality] {
+                    generateStems(m_pLibrary->trackCollectionManager(),
+                            getTrackRefs(), quality, cuda->isChecked());
+                });
+            };
+            addQuality(tr("Fast"), Quality::Fast);
+            addQuality(tr("High Quality"), Quality::High);
+            addQuality(tr("Best Quality"), Quality::Best);
+            stems->addSeparator();
+            stems->addAction(cuda);
+        }
+#endif
     }
 
     // This action is created only for menus instantiated by deck widgets (e.g.
